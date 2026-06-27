@@ -1,0 +1,167 @@
+if getgenv().ClientWatchLoaded then return end
+getgenv().ClientWatchLoaded = true
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local player = Players.LocalPlayer
+
+local BASE_URL = "https://b6791824-1065-4839-b4ab-c6bad46ead19-00-2mcbfk9iw54r3.janeway.replit.dev/api"
+
+local function httpGet(url)
+	local fn = request or (syn and syn.request) or http_request or (http and http.request)
+	if fn then local r = fn({Url=url,Method="GET"}); return r.Body or r end
+	return HttpService:GetAsync(url,false)
+end
+local function httpPost(url,body)
+	local fn = request or (syn and syn.request) or http_request or (http and http.request)
+	if fn then return fn({Url=url,Method="POST",Headers={["Content-Type"]="application/json"},Body=body}).Body end
+	return HttpService:PostAsync(url,body,Enum.HttpContentType.ApplicationJson)
+end
+local function getUIParent()
+	if gethui then return gethui() end
+	if syn and syn.protect_gui then
+		local g = Instance.new("ScreenGui"); syn.protect_gui(g)
+		g.Parent = game:GetService("CoreGui"); return g
+	end
+	return game:GetService("CoreGui")
+end
+local UI = getUIParent()
+
+local function notify(title,text)
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification",{Title=title,Text=text,Duration=4})
+	end)
+end
+
+local widgetSG = Instance.new("ScreenGui")
+widgetSG.Name="ClientWidget"; widgetSG.ResetOnSpawn=false
+widgetSG.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; widgetSG.Parent=UI
+
+local pill = Instance.new("Frame",widgetSG)
+pill.Size=UDim2.new(0,170,0,36); pill.Position=UDim2.new(1,-182,0,12)
+pill.BackgroundColor3=Color3.fromRGB(12,12,12); pill.Active=true
+Instance.new("UICorner",pill).CornerRadius=UDim.new(0,10)
+local ps=Instance.new("UIStroke",pill); ps.Color=Color3.fromRGB(35,35,35); ps.Thickness=1
+
+local statusDot=Instance.new("Frame",pill)
+statusDot.Size=UDim2.new(0,8,0,8); statusDot.Position=UDim2.new(0,12,0.5,-4)
+statusDot.BackgroundColor3=Color3.fromRGB(60,220,100)
+Instance.new("UICorner",statusDot).CornerRadius=UDim.new(1,0)
+
+local countLbl=Instance.new("TextLabel",pill)
+countLbl.Size=UDim2.new(1,-32,1,0); countLbl.Position=UDim2.new(0,28,0,0)
+countLbl.BackgroundTransparency=1; countLbl.Text="Active Clients:..."
+countLbl.TextColor3=Color3.fromRGB(235,235,235); countLbl.TextSize=12
+countLbl.Font=Enum.Font.GothamBold; countLbl.TextXAlignment=Enum.TextXAlignment.Left
+
+local userLogsEnabled = false
+
+local toggleFrame=Instance.new("Frame",widgetSG)
+toggleFrame.Size=UDim2.new(0,170,0,28); toggleFrame.Position=UDim2.new(1,-182,0,54)
+toggleFrame.BackgroundColor3=Color3.fromRGB(12,12,12)
+Instance.new("UICorner",toggleFrame).CornerRadius=UDim.new(0,10)
+local ts=Instance.new("UIStroke",toggleFrame); ts.Color=Color3.fromRGB(35,35,35); ts.Thickness=1
+
+local togLbl=Instance.new("TextLabel",toggleFrame)
+togLbl.Size=UDim2.new(1,-50,1,0); togLbl.Position=UDim2.new(0,12,0,0)
+togLbl.BackgroundTransparency=1; togLbl.Text="User Logs"
+togLbl.TextColor3=Color3.fromRGB(130,130,130); togLbl.TextSize=11
+togLbl.Font=Enum.Font.GothamMedium; togLbl.TextXAlignment=Enum.TextXAlignment.Left
+
+local track=Instance.new("Frame",toggleFrame)
+track.Size=UDim2.new(0,32,0,16); track.Position=UDim2.new(1,-42,0.5,-8)
+track.BackgroundColor3=Color3.fromRGB(40,40,40)
+Instance.new("UICorner",track).CornerRadius=UDim.new(1,0)
+
+local knob=Instance.new("Frame",track)
+knob.Size=UDim2.new(0,12,0,12); knob.Position=UDim2.new(0,2,0.5,-6)
+knob.BackgroundColor3=Color3.fromRGB(100,100,100)
+Instance.new("UICorner",knob).CornerRadius=UDim.new(1,0)
+
+local togBtn=Instance.new("TextButton",track)
+togBtn.Size=UDim2.new(1,0,1,0); togBtn.BackgroundTransparency=1; togBtn.Text=""
+togBtn.MouseButton1Click:Connect(function()
+	userLogsEnabled = not userLogsEnabled
+	if userLogsEnabled then
+		TweenService:Create(track,TweenInfo.new(0.2),{BackgroundColor3=Color3.fromRGB(60,220,100)}):Play()
+		TweenService:Create(knob,TweenInfo.new(0.2),{Position=UDim2.new(0,18,0.5,-6),BackgroundColor3=Color3.fromRGB(255,255,255)}):Play()
+		togLbl.TextColor3=Color3.fromRGB(235,235,235)
+	else
+		TweenService:Create(track,TweenInfo.new(0.2),{BackgroundColor3=Color3.fromRGB(40,40,40)}):Play()
+		TweenService:Create(knob,TweenInfo.new(0.2),{Position=UDim2.new(0,2,0.5,-6),BackgroundColor3=Color3.fromRGB(100,100,100)}):Play()
+		togLbl.TextColor3=Color3.fromRGB(130,130,130)
+	end
+end)
+
+local dragging,dragStart,startPos
+local function updateDrag(input)
+	if dragging then
+		local dx=input.Position.X-dragStart.X; local dy=input.Position.Y-dragStart.Y
+		local nx=startPos.X.Offset+dx; local ny=startPos.Y.Offset+dy
+		pill.Position=UDim2.new(1,nx,0,ny)
+		toggleFrame.Position=UDim2.new(1,nx,0,ny+42)
+	end
+end
+pill.InputBegan:Connect(function(i)
+	if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+		dragging=true; dragStart=i.Position; startPos=pill.Position
+	end
+end)
+pill.InputEnded:Connect(function(i)
+	if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=false end
+end)
+UIS.InputChanged:Connect(function(i)
+	if i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch then
+		updateDrag(i)
+	end
+end)
+
+local knownClients={}
+
+task.spawn(function()
+	while true do
+		pcall(function()
+			httpPost(BASE_URL.."/clients/heartbeat",HttpService:JSONEncode({
+				username=player.Name, gameId=tostring(game.PlaceId)
+			}))
+		end)
+		task.wait(15)
+	end
+end)
+
+task.spawn(function()
+	while widgetSG.Parent do
+		local ok,result=pcall(function()
+			return HttpService:JSONDecode(httpGet(BASE_URL.."/clients/online"))
+		end)
+		if ok and result and result.count~=nil then
+			local clients=result.clients or {}
+			countLbl.Text="Active Clients: "..result.count
+			countLbl.TextColor3=Color3.fromRGB(235,235,235)
+			statusDot.BackgroundColor3=Color3.fromRGB(60,220,100)
+			local current={}
+			for _,c in ipairs(clients) do current[c.username]=true end
+			if userLogsEnabled then
+				for name in pairs(current) do
+					if not knownClients[name] and name~=player.Name then
+						notify("🟢 Joined",name.." is now active")
+					end
+				end
+				for name in pairs(knownClients) do
+					if not current[name] and name~=player.Name then
+						notify("🔴 Left",name.." went offline")
+					end
+				end
+			end
+			knownClients=current
+		else
+			countLbl.Text="Active Clients: --"; countLbl.TextColor3=Color3.fromRGB(120,120,120)
+			statusDot.BackgroundColor3=Color3.fromRGB(200,60,60)
+		end
+		task.wait(5)
+	end
+end)
+
+notify("ClientWatch","Active Clients loaded — "..player.Name)
